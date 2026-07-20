@@ -1,176 +1,82 @@
 package src2025.src_2026_parkingalot.spotTypeHandler.impl;
 
-import src2025.src_2026_parkingalot.dto.BuildingFloors;
-import src2025.src_2026_parkingalot.dto.BuildingInfo;
-import src2025.src_2026_parkingalot.dto.Vehicle;
+import src2025.src_2026_parkingalot.spot.ParkingSpot;
 import src2025.src_2026_parkingalot.spotTypeHandler.SpotTypeHandler;
 import src2025.src_2026_parkingalot.spottype.ParkingType;
 
-import java.time.Instant;
-import java.util.*;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-
-// cntrl + alt + back
 
 public class SpotTypeHandlerImpl implements SpotTypeHandler {
 
+    private static final SpotTypeHandlerImpl INSTANCE = new SpotTypeHandlerImpl();
 
-    BuildingInfo buildingInfo = new BuildingInfo();
+    private final Map<String, BuildingParkingState> buildings = new ConcurrentHashMap<>();
 
-    public static Map<ParkingType, Integer> totalAvailability;
-    public static Map<String, Map<ParkingType, Integer>> totalAvailabilityAsPerFloor;
-
-    public static   Map<String, Vehicle> vehicleMap;
-    public static   Map<String, Vehicle> vehicleMapAudit;
-
-
-
-
-    public BuildingInfo getBuildingInfo() {
-        return buildingInfo;
+    private SpotTypeHandlerImpl() {
     }
 
-    public void setBuildingInfo(BuildingInfo buildingInfo) {
-        this.buildingInfo = buildingInfo;
-    }
-
-    public Map<ParkingType, Integer> getTotalAvailability() {
-        return totalAvailability;
-    }
-
-    public void setTotalAvailability(Map<ParkingType, Integer> totalAvailability) {
-        this.totalAvailability = totalAvailability;
-    }
-
-    public Map<String, Map<ParkingType, Integer>> getTotalAvailabilityAsPerFloor() {
-        return totalAvailabilityAsPerFloor;
-    }
-
-    public void setTotalAvailabilityAsPerFloor(Map<String, Map<ParkingType, Integer>> totalAvailabilityAsPerFloor) {
-        this.totalAvailabilityAsPerFloor = totalAvailabilityAsPerFloor;
-    }
-
-    public Map<String, Vehicle> getVehicleMap() {
-        return vehicleMap;
-    }
-
-    public void setVehicleMap(Map<String, Vehicle> vehicleMap) {
-        this.vehicleMap = vehicleMap;
-    }
-
-    public Map<String, Vehicle> getVehicleMapAudit() {
-        return vehicleMapAudit;
-    }
-
-    public void setVehicleMapAudit(Map<String, Vehicle> vehicleMapAudit) {
-        this.vehicleMapAudit = vehicleMapAudit;
+    public static SpotTypeHandlerImpl getInstance() {
+        return INSTANCE;
     }
 
     @Override
-    public void setBuildingName(String name,List<String> floors) {
-        totalAvailability = new ConcurrentHashMap<>();
-        totalAvailabilityAsPerFloor = new HashMap<>();
-
-
-        for (String f1: floors){
-
-            Map<ParkingType, Integer> map1=new HashMap<>();
-
-            map1.put(ParkingType.SMALL, 0);
-            map1.put(ParkingType.MEDIUM, 0);
-            map1.put(ParkingType.LARGE, 0);
-            totalAvailabilityAsPerFloor.put(f1,map1);
-        }
-
-
-
-        vehicleMap = new HashMap<>();
-        vehicleMapAudit = new HashMap<>();
-
-
-        totalAvailability.put(ParkingType.SMALL, 0);
-        totalAvailability.put(ParkingType.MEDIUM, 0);
-        totalAvailability.put(ParkingType.LARGE, 0);
-
-        buildingInfo.setName(name);
-        List<BuildingFloors> buildingFloorsList = new ArrayList<>();
-        buildingInfo.setBuildingFloorsList(buildingFloorsList);
+    public void registerBuilding(String buildingName, List<String> floors) {
+        buildings.put(buildingName, new BuildingParkingState(floors));
     }
 
     @Override
-    public void initialiseFloorInventoryDetails(String floorNumber, int totalSmallSpotInventory,
-                                                int totalMediumSpotInventory, int totalLargeSpotInventory) {
-
-        totalAvailability.put(ParkingType.SMALL, totalAvailability.get(ParkingType.SMALL) + totalSmallSpotInventory);
-        totalAvailability.put(ParkingType.MEDIUM, totalAvailability.get(ParkingType.MEDIUM) + totalMediumSpotInventory);
-        totalAvailability.put(ParkingType.LARGE, totalAvailability.get(ParkingType.LARGE) + totalLargeSpotInventory);
-
-        Map<ParkingType, Integer> parkingTypeIntegerMap = totalAvailabilityAsPerFloor.get(floorNumber);
-
-
-        parkingTypeIntegerMap.put(ParkingType.SMALL,parkingTypeIntegerMap.getOrDefault(ParkingType.SMALL,0)+totalSmallSpotInventory);
-        parkingTypeIntegerMap.put(ParkingType.MEDIUM,parkingTypeIntegerMap.getOrDefault(ParkingType.MEDIUM,0)+totalMediumSpotInventory);
-        parkingTypeIntegerMap.put(ParkingType.LARGE,parkingTypeIntegerMap.getOrDefault(ParkingType.LARGE,0)+totalLargeSpotInventory);
-
-
-        totalAvailabilityAsPerFloor.put(floorNumber, parkingTypeIntegerMap);
-
+    public void initialiseFloorInventoryDetails(String buildingName, String floor, int totalSmallSpotInventory,
+                                                 int totalMediumSpotInventory, int totalLargeSpotInventory) {
+        BuildingParkingState state = getState(buildingName);
+        state.addSpots(floor, ParkingType.SMALL, totalSmallSpotInventory);
+        state.addSpots(floor, ParkingType.MEDIUM, totalMediumSpotInventory);
+        state.addSpots(floor, ParkingType.LARGE, totalLargeSpotInventory);
     }
 
-    public static void updateSpot(String buildingName, String floor, ParkingType parkingType, String type,
-                                  Vehicle vehicle) {
-        Integer currentTotal = totalAvailability.get(parkingType);
+    @Override
+    public synchronized ParkingSpot allocateSpot(String buildingName, String floor, ParkingType parkingType,
+                                                  String vehicleNumber) {
+        BuildingParkingState state = getState(buildingName);
 
-        Integer currentAsPerFloor = totalAvailabilityAsPerFloor.get(floor).get(parkingType);
-
-
-        synchronized (SpotTypeHandlerImpl.class){
-
-            if (type.equalsIgnoreCase("entry")) {
-
-                Integer totalAsPerSpot = totalAvailability.get(parkingType);
-                Integer totalAsPerSpotAndFloor = totalAvailabilityAsPerFloor.get(floor).get(parkingType);
-
-                if(totalAsPerSpot>0 && totalAsPerSpotAndFloor>0){
-
-                    totalAvailability.put(parkingType, currentTotal - 1);
-                    totalAvailabilityAsPerFloor.get(floor).put(parkingType, currentAsPerFloor - 1);
-
-                    vehicle.setStartTime(Date.from(Instant.now()));
-                    vehicle.setFloor(floor);
-
-                    vehicleMap.put(vehicle.getVehicleNumber(),vehicle);
-
-                }
-
-
-            } else {
-                totalAvailability.put(parkingType, currentTotal + 1);
-                totalAvailabilityAsPerFloor.get(floor).put(parkingType, currentAsPerFloor + 1);
-
-                if(vehicleMap.containsKey(vehicle.getVehicleNumber())){
-
-                    vehicle.setEndDate(Date.from(Instant.now()));
-
-                }
-
+        for (ParkingSpot spot : state.spotsFor(floor, parkingType)) {
+            if (!spot.isOccupied()) {
+                spot.occupy(vehicleNumber);
+                return spot;
             }
-
         }
 
-
-
+        return null;
     }
 
     @Override
-    public Map<ParkingType, Integer> getDetailsAsPerBuilding(String buildingName) {
-        return totalAvailability;
+    public synchronized void releaseSpot(String buildingName, String spotId) {
+        BuildingParkingState state = getState(buildingName);
+        ParkingSpot spot = state.spotById(spotId);
+
+        if (spot != null) {
+            spot.vacate();
+        }
     }
 
     @Override
-    public Map<ParkingType, Integer> getDetailsAsPerBuildingAndFloor(String floor) {
+    public Map<ParkingType, Integer> getAvailabilityForBuilding(String buildingName) {
+        return getState(buildingName).totalAvailability();
+    }
 
-        return totalAvailabilityAsPerFloor.get(floor);
+    @Override
+    public Map<ParkingType, Integer> getAvailabilityForFloor(String buildingName, String floor) {
+        return getState(buildingName).floorAvailability(floor);
+    }
 
+    private BuildingParkingState getState(String buildingName) {
+        BuildingParkingState state = buildings.get(buildingName);
+
+        if (state == null) {
+            throw new IllegalArgumentException("Unknown building: " + buildingName);
+        }
+
+        return state;
     }
 }

@@ -1,107 +1,96 @@
 package src2025.src_2026_parkingalot;
 
+import src2025.src_2026_parkingalot.dto.Ticket;
 import src2025.src_2026_parkingalot.dto.User;
 import src2025.src_2026_parkingalot.dto.Vehicle;
-import src2025.src_2026_parkingalot.pricespothandler.SpotMapping;
-import src2025.src_2026_parkingalot.pricespothandler.impl.SpotMappingFactory;
+import src2025.src_2026_parkingalot.exception.NoSpotAvailableException;
+import src2025.src_2026_parkingalot.exception.VehicleNotParkedException;
+import src2025.src_2026_parkingalot.pricing.PricingStrategyFactory;
 import src2025.src_2026_parkingalot.spotTypeHandler.SpotTypeHandler;
 import src2025.src_2026_parkingalot.spotTypeHandler.impl.SpotTypeHandlerImpl;
-import src2025.src_2026_parkingalot.vehicleType.VehicleType;
+import src2025.src_2026_parkingalot.spotallocation.ParkingSpotAllocationService;
+import src2025.src_2026_parkingalot.spotallocation.impl.ParkingSpotAllocationServiceImpl;
+import src2025.src_2026_parkingalot.spottype.ParkingType;
 
-import java.time.Instant;
-import java.util.*;
+import java.util.ArrayList;
+
+import java.util.Arrays;
+import java.util.List;
 
 import static src2025.src_2026_parkingalot.vehicleType.VehicleType.*;
 
 public class ParkingLotMain {
+
+    private static final String BUILDING = "ManiSqaure";
+    private static final List<String> FLOORS = List.of("1A", "2A", "3A");
+
     public static void main(String[] args) {
 
-        SpotTypeHandler spotTypeHandler=new SpotTypeHandlerImpl();
-        List<String> floors=new ArrayList<>(Arrays.asList("1A","2A","3A"));
-        spotTypeHandler.setBuildingName("ManiSqaure",floors);
+        SpotTypeHandler spotTypeHandler = SpotTypeHandlerImpl.getInstance();
+        ParkingSpotAllocationService allocationService = new ParkingSpotAllocationServiceImpl(spotTypeHandler);
 
-        spotTypeHandler.initialiseFloorInventoryDetails("1A",10,25,54);
-        spotTypeHandler.initialiseFloorInventoryDetails("2A",30,45,15);
-        spotTypeHandler.initialiseFloorInventoryDetails("3A",50,25,5);
+        spotTypeHandler.registerBuilding(BUILDING, new ArrayList<>(FLOORS));
+        spotTypeHandler.initialiseFloorInventoryDetails(BUILDING, "1A", 10, 25, 54);
+        spotTypeHandler.initialiseFloorInventoryDetails(BUILDING, "2A", 30, 45, 15);
+        spotTypeHandler.initialiseFloorInventoryDetails(BUILDING, "3A", 50, 25, 5);
 
+        printAvailability(spotTypeHandler);
 
-        System.out.println("ALL " + spotTypeHandler.getDetailsAsPerBuilding("ManiSqaure"));
-        System.out.println( " 1A " + spotTypeHandler.getDetailsAsPerBuildingAndFloor("1A"));
-        System.out.println(" 2A "+ spotTypeHandler.getDetailsAsPerBuildingAndFloor("2A"));
-        System.out.println("3A " +spotTypeHandler.getDetailsAsPerBuildingAndFloor("3A"));
+        User user = new User("9051");
+
+        Vehicle vehicle = new Vehicle("WB080009", COMPACT_CAR, "RED", user);
+        allocationService.parkVehicle(BUILDING, vehicle, "1A");
+        printAvailability(spotTypeHandler);
+
+        Vehicle vehicle1 = new Vehicle("WB080019", SUV_CAR, "RED", user);
+        allocationService.parkVehicle(BUILDING, vehicle1, "2A");
+
+        Vehicle vehicle2 = new Vehicle("WB080029", BUS, "BLUE", user);
+        allocationService.parkVehicle(BUILDING, vehicle2, "2A");
+        printAvailability(spotTypeHandler);
+
+        Vehicle vehicle3 = new Vehicle("WB080039", BUS, "BLUE", user);
+        allocationService.parkVehicle(BUILDING, vehicle3, "3A");
+
+        Vehicle vehicle4 = new Vehicle("WB080049", BIKE, "YELLOW", user);
+        allocationService.parkVehicle(BUILDING, vehicle4, "3A");
+        printAvailability(spotTypeHandler);
+
+        Ticket exitTicket = allocationService.exitVehicle(BUILDING, vehicle4.getVehicleNumber());
+        System.out.println("Exit ticket: " + exitTicket);
+        printAvailability(spotTypeHandler);
+
+        // Sample fares for representative durations, independent of real elapsed time.
+        System.out.println("Sample fare, MEDIUM spot, 45 minutes: "
+                + PricingStrategyFactory.getStrategy(ParkingType.MEDIUM).computeFare(45));
+        System.out.println("Sample fare, LARGE spot, 130 minutes: "
+                + PricingStrategyFactory.getStrategy(ParkingType.LARGE).computeFare(130));
         System.out.println();
 
-        User user=new User("9051");
+        // Demonstrate validation: exiting a vehicle that was already checked out (or never parked) fails loudly.
+        try {
+            allocationService.exitVehicle(BUILDING, vehicle4.getVehicleNumber());
+        } catch (VehicleNotParkedException e) {
+            System.out.println("Expected failure: " + e.getMessage());
+        }
 
-        Vehicle vehicle=new Vehicle("WB080009", COMPACT_CAR,
-                "RED",user, Date.from(Instant.now()),null,0);
+        // Demonstrate validation: parking into a fully occupied spot type fails loudly instead of silently no-op-ing.
+        try {
+            for (int i = 0; i < 10; i++) {
+                allocationService.parkVehicle(BUILDING, new Vehicle("WB0800" + (60 + i), TRUCK, "WHITE", user), "3A");
+            }
+        } catch (NoSpotAvailableException e) {
+            System.out.println("Expected failure: " + e.getMessage());
+        }
 
-        SpotMapping spotMapping=new SpotMappingFactory();
+        printAvailability(spotTypeHandler);
+    }
 
-        spotMapping.blockUnblockSpotAsPerVehicle("ManiSqaure",vehicle,"entry","1A");
-
-
-        System.out.println("ALL " + spotTypeHandler.getDetailsAsPerBuilding("ManiSqaure"));
-        System.out.println( " 1A " + spotTypeHandler.getDetailsAsPerBuildingAndFloor("1A"));
-        System.out.println(" 2A "+ spotTypeHandler.getDetailsAsPerBuildingAndFloor("2A"));
-        System.out.println("3A " +spotTypeHandler.getDetailsAsPerBuildingAndFloor("3A"));
+    private static void printAvailability(SpotTypeHandler spotTypeHandler) {
+        System.out.println("ALL " + spotTypeHandler.getAvailabilityForBuilding(BUILDING));
+        for (String floor : FLOORS) {
+            System.out.println(" " + floor + " " + spotTypeHandler.getAvailabilityForFloor(BUILDING, floor));
+        }
         System.out.println();
-
-
-        Vehicle vehicle1=new Vehicle("WB080019", SUV_CAR,
-                "RED",user, Date.from(Instant.now()),null,0);
-        spotMapping.blockUnblockSpotAsPerVehicle("ManiSqaure",vehicle1,"entry","2A");
-
-
-        Vehicle vehicle2=new Vehicle("WB080029", BUS,
-                "BLUE",user, Date.from(Instant.now()),null,0);
-        spotMapping.blockUnblockSpotAsPerVehicle("ManiSqaure",vehicle2,"entry","2A");
-
-
-        System.out.println("ALL " + spotTypeHandler.getDetailsAsPerBuilding("ManiSqaure"));
-        System.out.println( " 1A " + spotTypeHandler.getDetailsAsPerBuildingAndFloor("1A"));
-        System.out.println(" 2A "+ spotTypeHandler.getDetailsAsPerBuildingAndFloor("2A"));
-        System.out.println("3A " +spotTypeHandler.getDetailsAsPerBuildingAndFloor("3A"));
-        System.out.println();
-
-        Vehicle vehicle3=new Vehicle("WB080039", BUS,
-                "BLUE",user, Date.from(Instant.now()),null,0);
-        spotMapping.blockUnblockSpotAsPerVehicle("ManiSqaure",vehicle3,"entry","3A");
-
-        Vehicle vehicle4=new Vehicle("WB080049", BIKE,
-                "YELLOW",user, Date.from(Instant.now()),null,0);
-        spotMapping.blockUnblockSpotAsPerVehicle("ManiSqaure",vehicle4,"entry","3A");
-
-
-
-        System.out.println("ALL " + spotTypeHandler.getDetailsAsPerBuilding("ManiSqaure"));
-        System.out.println( " 1A " + spotTypeHandler.getDetailsAsPerBuildingAndFloor("1A"));
-        System.out.println(" 2A "+ spotTypeHandler.getDetailsAsPerBuildingAndFloor("2A"));
-        System.out.println("3A " +spotTypeHandler.getDetailsAsPerBuildingAndFloor("3A"));
-        System.out.println();
-
-
-        System.out.println("Vehicle Map" + SpotTypeHandlerImpl.vehicleMap);
-        System.out.println("Audit Vehicle Map" + SpotTypeHandlerImpl.vehicleMapAudit);
-
-        Map<String, Vehicle> vehicleMap = SpotTypeHandlerImpl.vehicleMap;
-        Vehicle vehicle5 = vehicleMap.get("WB080049");
-
-
-        spotMapping.blockUnblockSpotAsPerVehicle("ManiSqaure",vehicle5,"exit",vehicle5.getFloor());
-        double price = spotMapping.computeFareAndVehicleDetails(vehicle);
-
-        System.out.println("Total Price is " + price);
-        System.out.println("ALL " + spotTypeHandler.getDetailsAsPerBuilding("ManiSqaure"));
-        System.out.println( " 1A " + spotTypeHandler.getDetailsAsPerBuildingAndFloor("1A"));
-        System.out.println(" 2A "+ spotTypeHandler.getDetailsAsPerBuildingAndFloor("2A"));
-        System.out.println("3A " +spotTypeHandler.getDetailsAsPerBuildingAndFloor("3A"));
-        System.out.println();
-
-
-        System.out.println("Vehicle Map" + SpotTypeHandlerImpl.vehicleMap);
-        System.out.println("Audit Vehicle Map" + SpotTypeHandlerImpl.vehicleMapAudit);
-
-
     }
 }

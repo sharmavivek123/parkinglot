@@ -12,17 +12,20 @@ public class Ticket {
     private final String spotId;
     private final ParkingType parkingType;
     private final Date startTime;
+    private final String entryGateId;
     private Date endTime;
     private double fare;
+    private String exitGateId;
 
     public Ticket(String vehicleNumber, String buildingName, String floor, String spotId,
-                   ParkingType parkingType, Date startTime) {
+                   ParkingType parkingType, Date startTime, String entryGateId) {
         this.vehicleNumber = vehicleNumber;
         this.buildingName = buildingName;
         this.floor = floor;
         this.spotId = spotId;
         this.parkingType = parkingType;
         this.startTime = startTime;
+        this.entryGateId = entryGateId;
     }
 
     public String getVehicleNumber() {
@@ -49,6 +52,10 @@ public class Ticket {
         return startTime;
     }
 
+    public String getEntryGateId() {
+        return entryGateId;
+    }
+
     public Date getEndTime() {
         return endTime;
     }
@@ -65,6 +72,14 @@ public class Ticket {
         this.fare = fare;
     }
 
+    public String getExitGateId() {
+        return exitGateId;
+    }
+
+    public void setExitGateId(String exitGateId) {
+        this.exitGateId = exitGateId;
+    }
+
     @Override
     public String toString() {
         return "Ticket{" +
@@ -74,8 +89,10 @@ public class Ticket {
                 ", spotId='" + spotId + '\'' +
                 ", parkingType=" + parkingType +
                 ", startTime=" + startTime +
+                ", entryGateId='" + entryGateId + '\'' +
                 ", endTime=" + endTime +
                 ", fare=" + fare +
+                ", exitGateId='" + exitGateId + '\'' +
                 '}';
     }
 }

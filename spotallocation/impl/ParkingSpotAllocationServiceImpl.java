@@ -39,7 +39,7 @@ public class ParkingSpotAllocationServiceImpl implements ParkingSpotAllocationSe
     }
 
     @Override
-    public Ticket parkVehicle(String buildingName, Vehicle vehicle, String floor) {
+    public Ticket parkVehicle(String buildingName, Vehicle vehicle, String floor, String entryGateId) {
         ParkingType parkingType = resolveParkingType(vehicle);
 
         ParkingSpot spot = spotTypeHandler.allocateSpot(buildingName, floor, parkingType, vehicle.getVehicleNumber());
@@ -50,17 +50,17 @@ public class ParkingSpotAllocationServiceImpl implements ParkingSpotAllocationSe
         }
 
         Ticket ticket = new Ticket(vehicle.getVehicleNumber(), buildingName, floor, spot.getSpotId(),
-                parkingType, Date.from(Instant.now()));
+                parkingType, Date.from(Instant.now()), entryGateId);
         activeTickets.put(vehicle.getVehicleNumber(), ticket);
 
         System.out.println("Parked vehicle " + vehicle.getVehicleNumber() + " at spot " + spot.getSpotId()
-                + " (floor " + floor + ", type " + parkingType + ")");
+                + " (floor " + floor + ", type " + parkingType + ") via entry gate " + entryGateId);
 
         return ticket;
     }
 
     @Override
-    public Ticket exitVehicle(String buildingName, String vehicleNumber) {
+    public Ticket exitVehicle(String buildingName, String vehicleNumber, String exitGateId) {
         Ticket ticket = activeTickets.remove(vehicleNumber);
 
         if (ticket == null) {
@@ -72,6 +72,7 @@ public class ParkingSpotAllocationServiceImpl implements ParkingSpotAllocationSe
 
         Date endTime = Date.from(Instant.now());
         ticket.setEndTime(endTime);
+        ticket.setExitGateId(exitGateId);
 
         long totalMinutes = Duration.between(ticket.getStartTime().toInstant(), endTime.toInstant()).toMinutes();
         double fare = PricingStrategyFactory.getStrategy(ticket.getParkingType()).computeFare(totalMinutes);
@@ -80,7 +81,7 @@ public class ParkingSpotAllocationServiceImpl implements ParkingSpotAllocationSe
         ticketHistory.put(vehicleNumber, ticket);
 
         System.out.println("Vehicle " + vehicleNumber + " exited spot " + ticket.getSpotId()
-                + " after " + totalMinutes + " minute(s) with fare " + fare);
+                + " via exit gate " + exitGateId + " after " + totalMinutes + " minute(s) with fare " + fare);
 
         return ticket;
     }

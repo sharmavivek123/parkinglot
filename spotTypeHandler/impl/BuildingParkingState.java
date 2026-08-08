@@ -3,52 +3,66 @@ package src2025.src_2026_parkingalot.spotTypeHandler.impl;
 import src2025.src_2026_parkingalot.spot.ParkingSpot;
 import src2025.src_2026_parkingalot.spottype.ParkingType;
 
-import java.util.ArrayList;
 import java.util.EnumMap;
-import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
+import java.util.List;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 
 class BuildingParkingState {
 
-    private final Map<String, Map<ParkingType, List<ParkingSpot>>> spotsByFloorAndType = new HashMap<>();
-    private final Map<String, ParkingSpot> spotsById = new HashMap<>();
+    // Only FREE spots live in these queues. poll()/offer() are the atomic claim/release -
+    // no external lock needed, and different (floor, type) buckets never contend with each other.
+    private final Map<String, Map<ParkingType, Queue<ParkingSpot>>> freeSpotsByFloorAndType = new ConcurrentHashMap<>();
+    private final Map<String, ParkingSpot> spotsById = new ConcurrentHashMap<>();
     private final AtomicInteger spotSequence = new AtomicInteger();
 
     BuildingParkingState(List<String> floors) {
         for (String floor : floors) {
-            Map<ParkingType, List<ParkingSpot>> byType = new EnumMap<>(ParkingType.class);
+            Map<ParkingType, Queue<ParkingSpot>> byType = new EnumMap<>(ParkingType.class);
             for (ParkingType type : ParkingType.values()) {
-                byType.put(type, new ArrayList<>());
+                byType.put(type, new LinkedBlockingQueue<>());
             }
-            spotsByFloorAndType.put(floor, byType);
+            freeSpotsByFloorAndType.put(floor, byType);
         }
     }
 
     void addSpots(String floor, ParkingType type, int count) {
-        List<ParkingSpot> spots = spotsFor(floor, type);
+        Queue<ParkingSpot> freeSpots = freeQueueFor(floor, type);
 
         for (int i = 0; i < count; i++) {
             String spotId = floor + "-" + type.name().charAt(0) + "-" + spotSequence.incrementAndGet();
             ParkingSpot spot = new ParkingSpot(spotId, floor, type);
-            spots.add(spot);
             spotsById.put(spotId, spot);
+            freeSpots.offer(spot);
         }
     }
 
-    List<ParkingSpot> spotsFor(String floor, ParkingType type) {
-        Map<ParkingType, List<ParkingSpot>> byType = spotsByFloorAndType.get(floor);
+    /**
+     * The only step that needs atomicity: poll() hands a given spot to exactly one caller,
+     * so no separate "check free, then occupy" locking is required.
+     */
+    ParkingSpot claimSpot(String floor, ParkingType type, String vehicleNumber) {
+        ParkingSpot spot = freeQueueFor(floor, type).poll();
 
-        if (byType == null) {
-            throw new IllegalArgumentException("Unknown floor: " + floor);
+        if (spot != null) {
+            spot.occupy(vehicleNumber);
         }
 
-        return byType.get(type);
+        return spot;
     }
 
-    ParkingSpot spotById(String spotId) {
-        return spotsById.get(spotId);
+    void releaseSpot(String spotId) {
+        ParkingSpot spot = spotsById.get(spotId);
+
+        if (spot == null) {
+            return;
+        }
+
+        spot.vacate();
+        freeQueueFor(spot.getFloor(), spot.getParkingType()).offer(spot);
     }
 
     Map<ParkingType, Integer> totalAvailability() {
@@ -57,9 +71,9 @@ class BuildingParkingState {
             result.put(type, 0);
         }
 
-        for (Map<ParkingType, List<ParkingSpot>> byType : spotsByFloorAndType.values()) {
+        for (Map<ParkingType, Queue<ParkingSpot>> byType : freeSpotsByFloorAndType.values()) {
             for (ParkingType type : ParkingType.values()) {
-                result.merge(type, countFree(byType.get(type)), Integer::sum);
+                result.merge(type, byType.get(type).size(), Integer::sum);
             }
         }
 
@@ -67,7 +81,7 @@ class BuildingParkingState {
     }
 
     Map<ParkingType, Integer> floorAvailability(String floor) {
-        Map<ParkingType, List<ParkingSpot>> byType = spotsByFloorAndType.get(floor);
+        Map<ParkingType, Queue<ParkingSpot>> byType = freeSpotsByFloorAndType.get(floor);
 
         if (byType == null) {
             throw new IllegalArgumentException("Unknown floor: " + floor);
@@ -75,19 +89,19 @@ class BuildingParkingState {
 
         Map<ParkingType, Integer> result = new EnumMap<>(ParkingType.class);
         for (ParkingType type : ParkingType.values()) {
-            result.put(type, countFree(byType.get(type)));
+            result.put(type, byType.get(type).size());
         }
 
         return result;
     }
 
-    private int countFree(List<ParkingSpot> spots) {
-        int free = 0;
-        for (ParkingSpot spot : spots) {
-            if (!spot.isOccupied()) {
-                free++;
-            }
+    private Queue<ParkingSpot> freeQueueFor(String floor, ParkingType type) {
+        Map<ParkingType, Queue<ParkingSpot>> byType = freeSpotsByFloorAndType.get(floor);
+
+        if (byType == null) {
+            throw new IllegalArgumentException("Unknown floor: " + floor);
         }
-        return free;
+
+        return byType.get(type);
     }
 }

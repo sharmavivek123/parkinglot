@@ -38,25 +38,27 @@ public class ParkingLotMain {
 
         User user = new User("9051");
 
+        // Two independent entry gates and one exit gate, all funneling into the same
+        // allocation service - the gate ID is just carried along on the ticket for audit/display.
         Vehicle vehicle = new Vehicle("WB080009", COMPACT_CAR, "RED", user);
-        allocationService.parkVehicle(BUILDING, vehicle, "1A");
+        allocationService.parkVehicle(BUILDING, vehicle, "1A", "ENTRY-GATE-1");
         printAvailability(spotTypeHandler);
 
         Vehicle vehicle1 = new Vehicle("WB080019", SUV_CAR, "RED", user);
-        allocationService.parkVehicle(BUILDING, vehicle1, "2A");
+        allocationService.parkVehicle(BUILDING, vehicle1, "2A", "ENTRY-GATE-2");
 
         Vehicle vehicle2 = new Vehicle("WB080029", BUS, "BLUE", user);
-        allocationService.parkVehicle(BUILDING, vehicle2, "2A");
+        allocationService.parkVehicle(BUILDING, vehicle2, "2A", "ENTRY-GATE-1");
         printAvailability(spotTypeHandler);
 
         Vehicle vehicle3 = new Vehicle("WB080039", BUS, "BLUE", user);
-        allocationService.parkVehicle(BUILDING, vehicle3, "3A");
+        allocationService.parkVehicle(BUILDING, vehicle3, "3A", "ENTRY-GATE-2");
 
         Vehicle vehicle4 = new Vehicle("WB080049", BIKE, "YELLOW", user);
-        allocationService.parkVehicle(BUILDING, vehicle4, "3A");
+        allocationService.parkVehicle(BUILDING, vehicle4, "3A", "ENTRY-GATE-1");
         printAvailability(spotTypeHandler);
 
-        Ticket exitTicket = allocationService.exitVehicle(BUILDING, vehicle4.getVehicleNumber());
+        Ticket exitTicket = allocationService.exitVehicle(BUILDING, vehicle4.getVehicleNumber(), "EXIT-GATE-1");
         System.out.println("Exit ticket: " + exitTicket);
         printAvailability(spotTypeHandler);
 
@@ -69,7 +71,7 @@ public class ParkingLotMain {
 
         // Demonstrate validation: exiting a vehicle that was already checked out (or never parked) fails loudly.
         try {
-            allocationService.exitVehicle(BUILDING, vehicle4.getVehicleNumber());
+            allocationService.exitVehicle(BUILDING, vehicle4.getVehicleNumber(), "EXIT-GATE-2");
         } catch (VehicleNotParkedException e) {
             System.out.println("Expected failure: " + e.getMessage());
         }
@@ -77,7 +79,8 @@ public class ParkingLotMain {
         // Demonstrate validation: parking into a fully occupied spot type fails loudly instead of silently no-op-ing.
         try {
             for (int i = 0; i < 10; i++) {
-                allocationService.parkVehicle(BUILDING, new Vehicle("WB0800" + (60 + i), TRUCK, "WHITE", user), "3A");
+                allocationService.parkVehicle(BUILDING, new Vehicle("WB0800" + (60 + i), TRUCK, "WHITE", user),
+                        "3A", "ENTRY-GATE-2");
             }
         } catch (NoSpotAvailableException e) {
             System.out.println("Expected failure: " + e.getMessage());

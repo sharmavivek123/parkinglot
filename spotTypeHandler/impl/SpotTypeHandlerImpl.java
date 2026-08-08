@@ -36,28 +36,14 @@ public class SpotTypeHandlerImpl implements SpotTypeHandler {
     }
 
     @Override
-    public synchronized ParkingSpot allocateSpot(String buildingName, String floor, ParkingType parkingType,
-                                                  String vehicleNumber) {
-        BuildingParkingState state = getState(buildingName);
-
-        for (ParkingSpot spot : state.spotsFor(floor, parkingType)) {
-            if (!spot.isOccupied()) {
-                spot.occupy(vehicleNumber);
-                return spot;
-            }
-        }
-
-        return null;
+    public ParkingSpot allocateSpot(String buildingName, String floor, ParkingType parkingType,
+                                     String vehicleNumber) {
+        return getState(buildingName).claimSpot(floor, parkingType, vehicleNumber);
     }
 
     @Override
-    public synchronized void releaseSpot(String buildingName, String spotId) {
-        BuildingParkingState state = getState(buildingName);
-        ParkingSpot spot = state.spotById(spotId);
-
-        if (spot != null) {
-            spot.vacate();
-        }
+    public void releaseSpot(String buildingName, String spotId) {
+        getState(buildingName).releaseSpot(spotId);
     }
 
     @Override

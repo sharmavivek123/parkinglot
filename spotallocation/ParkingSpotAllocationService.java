@@ -8,7 +8,7 @@ public interface ParkingSpotAllocationService {
 
     ParkingType resolveParkingType(Vehicle vehicle);
 
-    Ticket parkVehicle(String buildingName, Vehicle vehicle, String floor);
+    Ticket parkVehicle(String buildingName, Vehicle vehicle, String floor, String entryGateId);
 
-    Ticket exitVehicle(String buildingName, String vehicleNumber);
+    Ticket exitVehicle(String buildingName, String vehicleNumber, String exitGateId);
 }
